@@ -12,3 +12,4 @@ export * from './subscribers';
 export * from './ai';
 export * from './tts';
 export * from './platforms';
+export * from './overlays';

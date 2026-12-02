@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { get, put } from '$lib/core/api/client';
 	import type { PlatformConnectionData, PlatformConnectionsResponse } from '$lib/types/api';
-	import { TwitchPermissions, YouTubePermissions } from '$lib/features/auth';
+	import { TwitchPermissions, YouTubePermissions, BotAccountCard } from '$lib/features/auth';
 	import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { RefreshCw, RadioTower } from '@lucide/svelte';
@@ -75,7 +75,8 @@
 	</Card>
 
 	<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-		<YouTubePermissions />
 		<TwitchPermissions />
+		<BotAccountCard />
+		<YouTubePermissions />
 	</div>
 </div>

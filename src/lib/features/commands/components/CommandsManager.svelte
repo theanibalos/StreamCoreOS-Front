@@ -36,7 +36,7 @@
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
-	let editingId = $state<number | null>(null);
+	let editingId = $state<string | number | null>(null);
 	let editResponse = $state('');
 	let editCooldown = $state(0);
 	let editGlobalCooldown = $state(0);
@@ -142,7 +142,7 @@
 		editGlobalCooldown = cmd.global_cooldown_s; editUserLevel = cmd.userlevel;
 	}
 
-	async function saveEdit(id: number) {
+	async function saveEdit(id: string | number) {
 		saving = true;
 		try {
 			const res = await put<UpdateCommandResponse>(`/chat/commands/${id}`, {
@@ -159,7 +159,7 @@
 		}
 	}
 
-	async function remove(id: number) {
+	async function remove(id: string | number) {
 		if (!confirm('¿Eliminar este comando?')) return;
 		try {
 			const res = await del<DeleteCommandResponse>(`/chat/commands/${id}`);

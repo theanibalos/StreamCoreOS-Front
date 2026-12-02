@@ -19,66 +19,64 @@
 
 	const POLL_INTERVAL = 30_000;
 
-	onMount(() => {
-		let pollId: any;
-		let authPollId: any;
-		let reactivePollId: any;
-		let stopAlerts: () => void = () => {};
-		let stopChat: () => void = () => {};
+	let pollId: any;
+	let authPollId: any;
+	let reactivePollId: any;
+	let stopAlerts: () => void = () => {};
+	let stopChat: () => void = () => {};
 
-		async function initSession() {
-			await checkAuth();
-			if (!auth.isAuthenticated) return;
+	function cleanup() {
+		resetScopes();
+		clearInterval(pollId);
+		clearInterval(authPollId);
+		clearInterval(reactivePollId);
+		stopAlerts();
+		stopChat();
+	}
 
-			setupAuthenticatedSession();
-		}
+	function setupAuthenticatedSession() {
+		checkScopes();
+		refreshStream();
+		
+		pollId = setInterval(refreshStream, POLL_INTERVAL);
+		stopAlerts = connectAlerts();
+		stopChat = connectChat();
 
-		function setupAuthenticatedSession() {
-			checkScopes();
-			refreshStream();
-			
-			pollId = setInterval(refreshStream, POLL_INTERVAL);
-			stopAlerts = connectAlerts();
-			stopChat = connectChat();
-
-			// Main validation poll
-			authPollId = setInterval(async () => {
-				await checkAuth({ silent: true });
-				if (!auth.isAuthenticated) {
-					cleanup();
-				}
-			}, POLL_INTERVAL);
-		}
-
-		// Reactive poll: if we are authenticated but NOT connected (connecting),
-		// poll faster to update the UI as soon as EventSub is ready.
-		$effect(() => {
-			if (auth.isAuthenticated && !auth.isConnected && !reactivePollId) {
-				reactivePollId = setInterval(async () => {
-					await checkAuth({ silent: true });
-					if (auth.isConnected) {
-						clearInterval(reactivePollId);
-						reactivePollId = null;
-					}
-				}, 2000);
-			} else if ((!auth.isAuthenticated || auth.isConnected) && reactivePollId) {
-				clearInterval(reactivePollId);
-				reactivePollId = null;
+		// Main validation poll
+		authPollId = setInterval(async () => {
+			await checkAuth({ silent: true });
+			if (!auth.isAuthenticated) {
+				cleanup();
 			}
-		});
+		}, POLL_INTERVAL);
+	}
 
-		function cleanup() {
-			resetScopes();
-			clearInterval(pollId);
-			clearInterval(authPollId);
-			clearInterval(reactivePollId);
-			stopAlerts();
-			stopChat();
-		}
+	async function initSession() {
+		await checkAuth();
+		if (!auth.isAuthenticated) return;
+		setupAuthenticatedSession();
+	}
 
+	onMount(() => {
 		initSession();
-
 		return cleanup;
+	});
+
+	// Reactive poll: if we are authenticated but NOT connected (connecting),
+	// poll faster to update the UI as soon as EventSub is ready.
+	$effect(() => {
+		if (auth.isAuthenticated && !auth.isConnected && !reactivePollId) {
+			reactivePollId = setInterval(async () => {
+				await checkAuth({ silent: true });
+				if (auth.isConnected) {
+					clearInterval(reactivePollId);
+					reactivePollId = null;
+				}
+			}, 2000);
+		} else if ((!auth.isAuthenticated || auth.isConnected) && reactivePollId) {
+			clearInterval(reactivePollId);
+			reactivePollId = null;
+		}
 	});
 </script>
 

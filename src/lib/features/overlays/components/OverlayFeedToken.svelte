@@ -2,11 +2,13 @@
 	import { onMount } from 'svelte';
 	import { get, post } from '$lib/core/api/client';
 	import { show } from '$lib/core/stores/toast.svelte';
+	import { copyToClipboard } from '$lib/utils';
+	import CopyTextModal from './CopyTextModal.svelte';
 	import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
-	import { Radio, Copy, Check, RefreshCw, BookOpen, Play } from '@lucide/svelte';
+	import { Radio, Copy, Check, RefreshCw, BookOpen, Play, Bot, FileText } from '@lucide/svelte';
 
 	type TokenData = { token: string; feed_url: string; manifest_url: string };
 	type TokenResponse = { success: boolean; data?: TokenData | null; error?: string | null };
@@ -32,11 +34,55 @@
 	let data = $state<TokenData | null>(null);
 	let copied = $state<string | null>(null);
 	let copyingManual = $state(false);
+	let copyingGuide = $state(false);
 	let backendOrigin = $state('');
 
 	const origin = typeof window !== 'undefined' ? window.location.origin : '';
 	const feedUrl = $derived(data ? backendOrigin.replace(/\/$/, '') + data.feed_url : '');
 	const manifestUrl = $derived(data ? backendOrigin.replace(/\/$/, '') + data.manifest_url : '');
+
+	// Modal para visualizar y copiar manualmente (fallback HTTP / red local)
+	let textModalOpen = $state(false);
+	let textModalTitle = $state('');
+	let textModalDesc = $state('');
+	let textModalContent = $state('');
+	let textModalMultiline = $state(false);
+
+	function openTextModal(title: string, text: string, multiline = false, desc?: string) {
+		textModalTitle = title;
+		textModalContent = text;
+		textModalMultiline = multiline;
+		textModalDesc = desc || (multiline
+			? 'Instrucciones para pegar en ChatGPT, Claude o tu editor de código. Cópialas con el botón o selecciónalas a mano:'
+			: 'Valor completo. Puedes copiarlo con el botón o seleccionarlo a mano (Ctrl+C / Cmd+C):');
+		textModalOpen = true;
+	}
+
+	async function copyAgentGuide(forceModal = false) {
+		copyingGuide = true;
+		try {
+			const res = await get<{ success: boolean; data?: { guide: string } }>('/overlays/guide');
+			if (res.success && res.data?.guide) {
+				const guide = res.data.guide;
+				if (forceModal) {
+					openTextModal('Manual AGENT.md para IA', guide, true);
+					return;
+				}
+				const ok = await copyToClipboard(guide);
+				if (ok) {
+					show('Manual AGENT.md copiado al portapapeles', 'success');
+				} else {
+					openTextModal('Manual AGENT.md para IA', guide, true);
+				}
+			} else {
+				show('No se pudo obtener el manual AGENT.md', 'error');
+			}
+		} catch (e) {
+			show(e instanceof Error ? e.message : String(e), 'error');
+		} finally {
+			copyingGuide = false;
+		}
+	}
 
 	async function load() {
 		loading = true;
@@ -96,20 +142,24 @@
 		}
 	}
 
-	async function copy(value: string, field: string) {
-		try {
-			await navigator.clipboard.writeText(value);
+	async function copy(value: string, field: string, forceModal = false) {
+		if (forceModal) {
+			openTextModal(`Copiar ${field}`, value, false);
+			return;
+		}
+		const ok = await copyToClipboard(value);
+		if (ok) {
 			copied = field;
-			show('Copiado', 'success');
+			show('Copiado al portapapeles', 'success');
 			setTimeout(() => {
 				if (copied === field) copied = null;
 			}, 2000);
-		} catch {
-			show('No se pudo copiar', 'error');
+		} else {
+			openTextModal(`Copiar ${field}`, value, false);
 		}
 	}
 
-	async function copyManual() {
+	async function copyManual(forceModal = false) {
 		if (!data) return;
 		copyingManual = true;
 		try {
@@ -118,7 +168,16 @@
 			const endpoint = new URL(data.feed_url, backendOrigin);
 			endpoint.searchParams.set('token', 'PEGA_AQUI_TU_TOKEN');
 			const manual = `Construye una página HTML/CSS/JavaScript independiente para usarla como Browser Source de OBS. La página debe tener fondo transparente y conectarse con EventSource a ${endpoint.toString()}. Deja PEGA_AQUI_TU_TOKEN como marcador para que yo lo reemplace localmente; no uses cookies ni el token de sesión del panel. Cada mensaje SSE llega en event.data como JSON con {type, v, ts, data}. Procesa feed.snapshot para el estado inicial, maneja los eventos necesarios, ignora tipos desconocidos y deja que EventSource reconecte automáticamente. Para chat.message y feed.snapshot.recent_chat, dibuja data.badges como imágenes usando badge.url, y data.fragments en orden: texto como nodos de texto y emotes como imágenes usando fragment.url. Si una insignia no tiene URL, muestra su nombre como etiqueta; si faltan fragments, usa data.text. Nunca insertes texto de espectadores con innerHTML. Toda la presentación, animaciones y duración de alertas se resuelven en la página local. No dependas de rutas o componentes de StreamCoreOS para renderizar. Entrega el HTML completo y explica dónde pegar el token y cómo abrirlo en OBS.\n\nContrato actual del servidor:\n${JSON.stringify(response.data, null, 2)}`;
-			await copy(manual, 'manual');
+			if (forceModal) {
+				openTextModal('Manual rápido para IA (SSE)', manual, true);
+				return;
+			}
+			const ok = await copyToClipboard(manual);
+			if (ok) {
+				show('Manual para IA copiado', 'success');
+			} else {
+				openTextModal('Manual rápido para IA (SSE)', manual, true);
+			}
 		} catch (e) {
 			show(e instanceof Error ? e.message : String(e), 'error');
 		} finally {
@@ -164,13 +223,16 @@
 					URL del feed para tu código local
 				</Label>
 				<div class="flex gap-2">
-					<Input value={feedUrl} readonly class="font-mono text-xs" />
-					<Button variant="outline" size="icon" onclick={() => copy(feedUrl, 'feed')} title="Copiar link">
+					<Input value={feedUrl} readonly class="font-mono text-xs select-all" />
+					<Button variant="outline" size="icon" onclick={() => copy(feedUrl, 'feed')} title="Copiar link al portapapeles">
 						{#if copied === 'feed'}
 							<Check class="w-4 h-4 text-green-500" />
 						{:else}
 							<Copy class="w-4 h-4" />
 						{/if}
+					</Button>
+					<Button variant="ghost" size="icon" onclick={() => copy(feedUrl, 'feed', true)} title="Ver enlace para copiar a mano">
+						<FileText class="w-4 h-4" />
 					</Button>
 				</div>
 			</div>
@@ -181,18 +243,26 @@
 					Manifest (el "manual" para la IA)
 				</Label>
 				<div class="flex gap-2">
-					<Input value={manifestUrl} readonly class="font-mono text-xs" />
-					<Button variant="outline" size="icon" onclick={() => copy(manifestUrl, 'manifest')} title="Copiar manifest">
+					<Input value={manifestUrl} readonly class="font-mono text-xs select-all" />
+					<Button variant="outline" size="icon" onclick={() => copy(manifestUrl, 'manifest')} title="Copiar manifest al portapapeles">
 						{#if copied === 'manifest'}
 							<Check class="w-4 h-4 text-green-500" />
 						{:else}
-							<BookOpen class="w-4 h-4" />
+							<Copy class="w-4 h-4" />
 						{/if}
 					</Button>
+					<Button variant="ghost" size="icon" onclick={() => copy(manifestUrl, 'manifest', true)} title="Ver manifest para copiar a mano">
+						<FileText class="w-4 h-4" />
+					</Button>
 				</div>
-				<Button variant="secondary" size="sm" onclick={copyManual} disabled={copyingManual} class="self-start">
-					<BookOpen class="w-4 h-4 mr-1.5" /> {copyingManual ? 'Preparando manual…' : 'Copiar manual para IA'}
-				</Button>
+				<div class="flex flex-wrap gap-2">
+					<Button variant="secondary" size="sm" onclick={() => copyManual(true)} disabled={copyingManual}>
+						<BookOpen class="w-4 h-4 mr-1.5" /> {copyingManual ? 'Preparando manual…' : 'Ver / Copiar prompt para IA'}
+					</Button>
+					<Button variant="outline" size="sm" onclick={() => copyAgentGuide(true)} disabled={copyingGuide}>
+						<Bot class="w-4 h-4 mr-1.5 text-primary" /> {copyingGuide ? 'Cargando…' : 'Ver / Copiar AGENT.md completo'}
+					</Button>
+				</div>
 				<p class="text-xs text-muted-foreground">
 					El manual incluye el contrato actual y un token de ejemplo. Pegalo en tu IA para generar una página local; después reemplazá el token en el archivo resultante.
 				</p>
@@ -242,4 +312,12 @@
 			</div>
 		{/if}
 	</CardContent>
+
+	<CopyTextModal
+		bind:open={textModalOpen}
+		title={textModalTitle}
+		description={textModalDesc}
+		text={textModalContent}
+		isMultiline={textModalMultiline}
+	/>
 </Card>

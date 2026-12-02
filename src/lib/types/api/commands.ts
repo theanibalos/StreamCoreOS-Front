@@ -5,7 +5,7 @@ export type UserLevel = 'everyone' | 'subscriber' | 'vip' | 'regular' | 'moderat
 export type CommandAction = 'shoutout';
 
 export interface CommandData {
-	id: number;
+	id: string | number;
 	name: string;
 	response: string;
 	cooldown_s: number;

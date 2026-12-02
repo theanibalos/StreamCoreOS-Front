@@ -172,7 +172,7 @@ The main `+layout.svelte` is an orchestrator. Complex UI is extracted to:
 ## Commands
 
 ```bash
-pnpm dev      # dev server at :5173, proxies backend at :8000
-pnpm check    # TypeScript + Svelte type check
-pnpm build    # production build
+npm run dev      # dev server at :8500, proxies backend at :8000
+npm run check    # TypeScript + Svelte type check
+npm run build    # production build
 ```

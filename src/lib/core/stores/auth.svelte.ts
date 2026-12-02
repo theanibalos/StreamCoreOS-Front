@@ -33,7 +33,9 @@ export async function checkAuth({ silent = false } = {}) {
 
 export async function startTwitchAuth() {
 	try {
-		const res = await get<OAuthStartResponse>('/auth/twitch');
+		const origin = typeof window !== 'undefined' ? window.location.origin : '';
+		const path = origin ? `/auth/twitch?origin=${encodeURIComponent(origin)}` : '/auth/twitch';
+		const res = await get<OAuthStartResponse>(path);
 		if (res.success && res.data?.auth_url) {
 			window.location.href = res.data.auth_url as string;
 		} else {
